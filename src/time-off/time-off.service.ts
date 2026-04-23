@@ -1,26 +1,26 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { TimeOffRequest, TimeOffStatus } from './entities/time-off-request.entity';
 import { CreateTimeOffDto } from './dto/create-time-off.dto';
-import { UpdateTimeOffDto } from './dto/update-time-off.dto';
 
 @Injectable()
 export class TimeOffService {
-  create(createTimeOffDto: CreateTimeOffDto) {
-    return 'This action adds a new timeOff';
+  constructor(
+    @InjectRepository(TimeOffRequest)
+    private repo: Repository<TimeOffRequest>,
+  ) {}
+
+  async create(dto: CreateTimeOffDto): Promise<TimeOffRequest> {
+    const request = this.repo.create({
+      ...dto,
+      status: TimeOffStatus.PENDING,
+    });
+
+    return this.repo.save(request);
   }
 
-  findAll() {
-    return `This action returns all timeOff`;
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} timeOff`;
-  }
-
-  update(id: number, updateTimeOffDto: UpdateTimeOffDto) {
-    return `This action updates a #${id} timeOff`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} timeOff`;
+  async findAll(): Promise<TimeOffRequest[]> {
+    return this.repo.find();
   }
 }
