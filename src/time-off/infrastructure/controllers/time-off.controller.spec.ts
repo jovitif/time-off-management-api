@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TimeOffController } from './time-off.controller';
-import { TimeOffService } from './time-off.service';
+import { TimeOffService } from 'src/time-off/application/services/time-off.service'; 
 
 describe('TimeOffController', () => {
   let controller: TimeOffController;

@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Body, Param } from '@nestjs/common';
-import { TimeOffService } from './time-off.service';
-import { CreateTimeOffDto } from './application/dto/create-time-off.dto';
+import { TimeOffService } from '../../application/services/time-off.service';
+import { CreateTimeOffDto } from '../../application/dto/create-time-off.dto';
 
 @Controller('time-off')
 export class TimeOffController {

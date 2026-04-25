@@ -3,11 +3,11 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { TimeOffRepository } from './infrastructure/repositories/time-off-repository';
+import { TimeOffRepository } from '../../infrastructure/repositories/time-off-repository';
 import { HcmClient } from 'src/time-off/infrastructure/hcm-client/hcm.client';
-import { CreateTimeOffDto } from './application/dto/create-time-off.dto';
-import { TimeOffRequest } from './domain/entities/time-off-request.entity';
-import { BalanceRepository } from './infrastructure/repositories/balance-repository';
+import { CreateTimeOffDto } from '../dto/create-time-off.dto';
+import { TimeOffRequest } from '../../domain/entities/time-off-request.entity';
+import { BalanceRepository } from '../../infrastructure/repositories/balance-repository';
 
 @Injectable()
 export class TimeOffService {

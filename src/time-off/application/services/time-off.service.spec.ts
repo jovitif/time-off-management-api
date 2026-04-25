@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TimeOffService } from './time-off.service';
-import { TimeOffRepository } from './infrastructure/repositories/time-off-repository';
-import { HcmClient } from './infrastructure/hcm-client/hcm.client';
-import { BalanceRepository } from './infrastructure/repositories/balance-repository';
-import { TimeOffStatus } from './domain/entities/time-off-request.entity';
+import { TimeOffRepository } from '../../infrastructure/repositories/time-off-repository';
+import { HcmClient } from '../../infrastructure/hcm-client/hcm.client';
+import { BalanceRepository } from '../../infrastructure/repositories/balance-repository';
+import { TimeOffStatus } from '../../domain/entities/time-off-request.entity';
 
 describe('TimeOffService', () => {
   let service: TimeOffService;
