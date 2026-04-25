@@ -30,4 +30,9 @@ export class TimeOffController {
   reject(@Param('id') id: string) {
     return this.service.reject(id);
   }
+
+  @Post('hcm/sync')
+  syncBalances() {
+    return this.service.syncBalancesFromHcm();
+  }
 }

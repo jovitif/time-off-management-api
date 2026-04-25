@@ -4,30 +4,46 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { TimeOffRepository } from './infrastructure/repositories/time-off-repository';
-import { HcmClient } from './infrastructure/hcm-client/hcm.client';
+import { HcmClient } from 'src/time-off/infrastructure/hcm-client/hcm.client';
 import { CreateTimeOffDto } from './application/dto/create-time-off.dto';
 import { TimeOffRequest } from './domain/entities/time-off-request.entity';
+import { BalanceRepository } from './infrastructure/repositories/balance-repository';
 
 @Injectable()
 export class TimeOffService {
   constructor(
     private readonly repo: TimeOffRepository,
     private readonly hcm: HcmClient,
+    private readonly balanceRepo: BalanceRepository,
   ) {}
 
   async create(dto: CreateTimeOffDto): Promise<TimeOffRequest> {
     const request = TimeOffRequest.create(dto);
 
+    const localBalance = await this.balanceRepo.find(
+      request.employeeId,
+      request.locationId,
+    );
+
+    if (localBalance && localBalance.balance < request.days) {
+      request.reject();
+      await this.repo.save(request);
+
+      throw new BadRequestException('Insufficient balance (local)');
+    }
+
     try {
-      const balance = await this.hcm.getBalance(
+      // 🔥 2. validação FINAL com HCM
+      const hcmBalance = await this.hcm.getBalance(
         request.employeeId,
         request.locationId,
       );
 
-      if (balance < request.days) {
+      if (hcmBalance < request.days) {
         request.reject();
         await this.repo.save(request);
-        throw new BadRequestException('Insufficient balance');
+
+        throw new BadRequestException('Insufficient balance (HCM)');
       }
 
       await this.hcm.registerTimeOff(
@@ -36,8 +52,17 @@ export class TimeOffService {
         request.days,
       );
 
+      if (localBalance) {
+        localBalance.updateBalance(hcmBalance - request.days);
+        await this.balanceRepo.upsert({
+          employeeId: localBalance.employeeId,
+          locationId: localBalance.locationId,
+          balance: localBalance.balance,
+        });
+      }
+
       request.approve();
-      return this.repo.save(request);
+      return await this.repo.save(request);
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
 
@@ -48,17 +73,29 @@ export class TimeOffService {
     }
   }
 
-  async approve(id: string): Promise<TimeOffRequest> {
-    const request = await this.repo.findById(id);
+async approve(id: string): Promise<TimeOffRequest> {
+  const request = await this.repo.findById(id);
 
-    request.ensurePending();
+  request.ensurePending();
 
-    const balance = await this.hcm.getBalance(
+  // 🔥 1. validação LOCAL
+  const localBalance = await this.balanceRepo.find(
+    request.employeeId,
+    request.locationId,
+  );
+
+  if (localBalance && localBalance.balance < request.days) {
+    request.reject();
+    return this.repo.save(request);
+  }
+
+  try {
+    const hcmBalance = await this.hcm.getBalance(
       request.employeeId,
       request.locationId,
     );
 
-    if (balance < request.days) {
+    if (hcmBalance < request.days) {
       request.reject();
       return this.repo.save(request);
     }
@@ -68,11 +105,24 @@ export class TimeOffService {
       request.locationId,
       request.days,
     );
+    if (localBalance) {
+      localBalance.updateBalance(hcmBalance - request.days);
 
+      await this.balanceRepo.upsert({
+        employeeId: localBalance.employeeId,
+        locationId: localBalance.locationId,
+        balance: localBalance.balance,
+      });
+    }
     request.approve();
     return this.repo.save(request);
-  }
+  } catch (error) {
+    request.fail();
+    await this.repo.save(request);
 
+    throw new InternalServerErrorException('HCM integration failed');
+  }
+}
   async reject(id: string): Promise<TimeOffRequest> {
     const request = await this.repo.findById(id);
 
@@ -89,4 +139,20 @@ export class TimeOffService {
   async findOne(id: string) {
     return this.repo.findById(id);
   }
+
+async syncBalancesFromHcm() {
+  const balances = await this.hcm.getAllBalances();
+
+  for (const b of balances) {
+    await this.balanceRepo.upsert({
+      employeeId: b.employeeId,
+      locationId: b.locationId,
+      balance: b.balance,
+    });
+  }
+
+  return {
+    synced: balances.length,
+  };
+}
 }
