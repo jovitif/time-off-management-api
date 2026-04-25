@@ -1,98 +1,150 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# TIME OFF API
+## 1. Overview
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+This document describes the design of a Time-Off Microservice responsible for managing employee time-off requests while ensuring consistency with an external Human Capital Management (HCM) system, which is the source of truth.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+The service handles:
 
-## Description
+- Request lifecycle (create, approve, reject)
+- Balance validation
+- Synchronization with HCM (real-time and batch)
+## 2. How to Run the Project
+### 2.1. Install dependencies
+npm install
+### 2.2. Run the application in development mode
+npm run start:dev
+## 3. Problem Statement
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Maintaining consistency between two systems (ReadyOn and HCM) is challenging because:
 
-## Project setup
+- HCM is the source of truth, but not the only system updating balances
+- External changes (e.g., yearly refresh, work anniversaries) can invalidate local data
+- HCM may fail, timeout, or return inconsistent results
+- Users expect fast feedback and accurate balances
+## 4. Goals
+- Ensure balance integrity across systems
+- Provide fast response time for users
+- Handle external inconsistencies defensively
+Support both:
+- Real-time validation (API calls)
+- Batch synchronization
+## 5. High-Level Architecture
 
-```bash
-$ npm install
-```
+The system is structured into three main layers:
 
-## Compile and run the project
+- Controller Layer → Handles HTTP requests
+- Service Layer → Business logic and orchestration
+- Infrastructure Layer → Database access and HCM integration
 
-```bash
-# development
-$ npm run start
+Key components:
 
-# watch mode
-$ npm run start:dev
+- TimeOffService → core business logic
+- TimeOffRepository → persistence of requests
+- BalanceRepository → local balance cache
+- HcmClient → abstraction over HCM communication
+## 6. Key Design Decisions
+### 6.1 Local Balance Cache
 
-# production mode
-$ npm run start:prod
-```
+A local balance table (EmployeeBalance) is maintained.
 
-## Run tests
+Why:
 
-```bash
-# unit tests
-$ npm run test
+- Reduces dependency on HCM for every request
+- Enables fast validation
 
-# e2e tests
-$ npm run test:e2e
+Trade-off:
 
-# test coverage
-$ npm run test:cov
-```
+Risk of stale data
 
-## Deployment
+Mitigation:
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- Batch sync endpoint (/time-off/hcm/sync)
+- HCM validation still performed before approval
+### 6.2 Defensive Validation
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Even if local balance is valid, HCM is always called before final approval.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+Why:
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+- HCM is the source of truth
+- Local cache may be outdated
+### 6.3 Request Lifecycle
 
-## Resources
+Each request goes through:
 
-Check out a few resources that may come in handy when working with NestJS:
+- PENDING → created
+- APPROVED → successfully processed in HCM
+- REJECTED → insufficient balance
+- FAILED → HCM error or unexpected failure
+### 6.4 Batch Synchronization
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Endpoint: POST /time-off/hcm/sync
 
-## Support
+Purpose:
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Pull all balances from HCM
+Update local cache
 
-## Stay in touch
+Why:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+Handles external updates (e.g., bonus days, resets)
+## 7. API Design
+Time-Off
+POST /time-off/request → create request
+GET /time-off → list requests
+GET /time-off/:id → get request
+POST /time-off/:id/approve
+POST /time-off/:id/reject
+POST /time-off/hcm/sync
+HCM (Mock for testing)
+POST /hcm/set-balance
+POST /hcm/set-scenario
+GET /hcm/balances
+## 8. Error Handling Strategy
 
-## License
+The system explicitly handles:
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Insufficient balance → 400 Bad Request
+HCM failure → 500 Internal Server Error
+Not found → 404 Not Found
+
+Failures during HCM interaction result in:
+
+Request marked as FAILED
+No silent data corruption
+## 9. Test Strategy
+
+The system includes:
+
+Unit Tests
+Validate business logic in isolation
+Mock HCM and repositories
+End-to-End Tests
+Validate full request lifecycle
+Simulate real scenarios:
+Success
+Insufficient balance
+HCM errors
+Timeouts
+Mocked HCM
+Configurable scenarios (SUCCESS, ERROR, TIMEOUT)
+Enables deterministic testing
+## 10. Alternatives Considered
+### 10.1 Fully Synchronous (Chosen)
+Simpler implementation
+Immediate feedback to users
+### 10.2 Event-Driven / Async (Not implemented)
+More resilient (e.g., Kafka, queues)
+Better for large scale
+Out of scope for this implementation
+## 11. Risks & Limitations
+Local cache may become stale between syncs
+No concurrency control (race conditions possible)
+No idempotency handling
+No authentication layer
+## 12. Future Improvements
+Introduce async processing (event-driven)
+Add idempotency keys for requests
+Implement distributed locking or optimistic concurrency
+Add retry mechanisms for HCM failures
+Introduce monitoring and alerting
