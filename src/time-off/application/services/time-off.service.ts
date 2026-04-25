@@ -69,7 +69,7 @@ export class TimeOffService {
       request.fail();
       await this.repo.save(request);
 
-      throw new InternalServerErrorException('HCM integration failed');
+      throw new InternalServerErrorException('Failed to process time-off request due to external dependency');
     }
   }
 
@@ -120,7 +120,7 @@ async approve(id: string): Promise<TimeOffRequest> {
     request.fail();
     await this.repo.save(request);
 
-    throw new InternalServerErrorException('HCM integration failed');
+    throw new InternalServerErrorException('Failed to process time-off request due to external dependency');
   }
 }
   async reject(id: string): Promise<TimeOffRequest> {
