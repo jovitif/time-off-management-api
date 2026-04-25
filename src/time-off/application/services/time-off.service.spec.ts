@@ -48,10 +48,6 @@ describe('TimeOffService', () => {
     jest.clearAllMocks();
   });
 
-  // -------------------------------
-  // ✅ CREATE FLOW
-  // -------------------------------
-
   it('should approve when balance is sufficient', async () => {
     balanceRepo.find.mockResolvedValue({
       employeeId: '1',
@@ -112,7 +108,6 @@ describe('TimeOffService', () => {
     expect(repo.save).toHaveBeenCalled();
   });
 
-  // 🔥 IMPORTANTE
   it('should not call HCM if local balance is insufficient', async () => {
     balanceRepo.find.mockResolvedValue({
       employeeId: '1',
@@ -133,10 +128,6 @@ describe('TimeOffService', () => {
     expect(hcm.getBalance).not.toHaveBeenCalled();
     expect(hcm.registerTimeOff).not.toHaveBeenCalled();
   });
-
-  // -------------------------------
-  // ✅ APPROVE FLOW
-  // -------------------------------
 
   it('should approve request successfully', async () => {
     const request = {
@@ -171,7 +162,6 @@ describe('TimeOffService', () => {
     expect(result.status).toBe(TimeOffStatus.APPROVED);
   });
 
-  // 🔥 MAIS IMPORTANTE
   it('should reject on approve if HCM balance changed after creation', async () => {
     const request = {
       id: '1',
@@ -193,7 +183,6 @@ describe('TimeOffService', () => {
       balance: 10,
     } as any);
 
-    // 🔥 HCM mudou saldo
     hcm.getBalance.mockResolvedValue(2);
 
     repo.save.mockImplementation(async (r) => r);
@@ -227,7 +216,6 @@ describe('TimeOffService', () => {
 
     hcm.getBalance.mockResolvedValue(10);
 
-    // 🔥 erro no HCM
     hcm.registerTimeOff.mockRejectedValue(new Error('HCM down'));
 
     repo.save.mockImplementation(async (r) => r);
@@ -236,46 +224,44 @@ describe('TimeOffService', () => {
 
     expect(request.fail).toHaveBeenCalled();
   });
-it('should sync balances from HCM and upsert locally', async () => {
-  const hcmBalances = [
-    { employeeId: 'emp1', locationId: 'BR', balance: 10 },
-    { employeeId: 'emp2', locationId: 'US', balance: 5 },
-  ];
 
-  // 🔥 mock do HCM batch
-  (hcm as any).getAllBalances = jest.fn().mockResolvedValue(hcmBalances);
+  it('should sync balances from HCM and upsert locally', async () => {
+    const hcmBalances = [
+      { employeeId: 'emp1', locationId: 'BR', balance: 10 },
+      { employeeId: 'emp2', locationId: 'US', balance: 5 },
+    ];
 
-  balanceRepo.upsert.mockResolvedValue({} as any);
+    (hcm as any).getAllBalances = jest.fn().mockResolvedValue(hcmBalances);
 
-  const result = await service.syncBalancesFromHcm();
+    balanceRepo.upsert.mockResolvedValue({} as any);
 
-  // ✔ chamou HCM
-  expect(hcm.getAllBalances).toHaveBeenCalled();
+    const result = await service.syncBalancesFromHcm();
 
-  // ✔ atualizou todos os balances
-  expect(balanceRepo.upsert).toHaveBeenCalledTimes(2);
+    expect(hcm.getAllBalances).toHaveBeenCalled();
 
-  expect(balanceRepo.upsert).toHaveBeenCalledWith({
-    employeeId: 'emp1',
-    locationId: 'BR',
-    balance: 10,
+    expect(balanceRepo.upsert).toHaveBeenCalledTimes(2);
+
+    expect(balanceRepo.upsert).toHaveBeenCalledWith({
+      employeeId: 'emp1',
+      locationId: 'BR',
+      balance: 10,
+    });
+
+    expect(balanceRepo.upsert).toHaveBeenCalledWith({
+      employeeId: 'emp2',
+      locationId: 'US',
+      balance: 5,
+    });
+
+    expect(result).toEqual({ synced: 2 });
   });
 
-  expect(balanceRepo.upsert).toHaveBeenCalledWith({
-    employeeId: 'emp2',
-    locationId: 'US',
-    balance: 5,
+  it('should handle empty batch from HCM', async () => {
+    (hcm as any).getAllBalances = jest.fn().mockResolvedValue([]);
+
+    const result = await service.syncBalancesFromHcm();
+
+    expect(balanceRepo.upsert).not.toHaveBeenCalled();
+    expect(result).toEqual({ synced: 0 });
   });
-
-  // ✔ retorno correto
-  expect(result).toEqual({ synced: 2 });
-});
-it('should handle empty batch from HCM', async () => {
-  (hcm as any).getAllBalances = jest.fn().mockResolvedValue([]);
-
-  const result = await service.syncBalancesFromHcm();
-
-  expect(balanceRepo.upsert).not.toHaveBeenCalled();
-  expect(result).toEqual({ synced: 0 });
-});
 });

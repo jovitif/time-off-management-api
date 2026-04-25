@@ -15,9 +15,7 @@ export class HcmController {
     },
   ) {
     const { employeeId, locationId, balance } = body;
-
     this.hcmService.setBalance(employeeId, locationId, balance);
-
     return {
       message: 'Balance updated',
     };
@@ -40,7 +38,6 @@ export class HcmController {
   @Get('balances')
   async getAll() {
     const balances = await this.hcmService.getAllBalances();
-
     return balances;
   }
 }

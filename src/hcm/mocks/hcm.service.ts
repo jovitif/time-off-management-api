@@ -1,11 +1,6 @@
-// hcm.service.ts
 import { Injectable } from '@nestjs/common';
 
-type Scenario =
-  | 'SUCCESS'
-  | 'INSUFFICIENT_BALANCE'
-  | 'ERROR'
-  | 'TIMEOUT';
+type Scenario = | 'SUCCESS' | 'INSUFFICIENT_BALANCE' | 'ERROR' | 'TIMEOUT';
 
 @Injectable()
 export class HcmService {
@@ -37,11 +32,7 @@ export class HcmService {
     return this.balances.get(key) ?? 10;
   }
 
-  async registerTimeOff(
-    employeeId: string,
-    locationId: string,
-    days: number,
-  ): Promise<void> {
+  async registerTimeOff(employeeId: string, locationId: string, days: number,): Promise<void> {
     await this.simulateDelay();
 
     if (this.scenario === 'ERROR') {
@@ -62,9 +53,7 @@ export class HcmService {
     this.balances.set(key, current - days);
   }
 
-  async getAllBalances(): Promise<
-    { employeeId: string; locationId: string; balance: number }[]
-  > {
+  async getAllBalances(): Promise<{ employeeId: string; locationId: string; balance: number }[]> {
     await this.simulateDelay();
 
     return Array.from(this.balances.entries()).map(([key, value]) => {

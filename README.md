@@ -1,150 +1,147 @@
-# TIME OFF API
+# Time-Off Microservice
 ## 1. Overview
 
-This document describes the design of a Time-Off Microservice responsible for managing employee time-off requests while ensuring consistency with an external Human Capital Management (HCM) system, which is the source of truth.
+This service manages employee time-off requests and keeps balances in sync with an external HCM system, which is treated as the source of truth.
 
-The service handles:
+It supports:
 
-- Request lifecycle (create, approve, reject)
-- Balance validation
-- Synchronization with HCM (real-time and batch)
+- creating, approving, and rejecting time-off requests
+- validating available balance
+- syncing balances with HCM (real-time and batch)
 ## 2. How to Run the Project
-### 2.1. Install dependencies
+### Install dependencies
+```bash
 npm install
-### 2.2. Run the application in development mode
+```
+### Run in development mode
+```bash
 npm run start:dev
-## 3. Problem Statement
+```
+## 3. Problem
 
-Maintaining consistency between two systems (ReadyOn and HCM) is challenging because:
+Keeping time-off balances consistent between ReadyOn and an external HCM system is not straightforward.
 
-- HCM is the source of truth, but not the only system updating balances
-- External changes (e.g., yearly refresh, work anniversaries) can invalidate local data
-- HCM may fail, timeout, or return inconsistent results
-- Users expect fast feedback and accurate balances
+Some of the challenges:
+
+- the HCM is the source of truth, but other systems can also update balances
+- balances can change independently (e.g. yearly refresh or work anniversary bonuses)
+- external API calls can fail or behave inconsistently
+- users still expect fast and reliable responses
 ## 4. Goals
-- Ensure balance integrity across systems
-- Provide fast response time for users
-- Handle external inconsistencies defensively
-Support both:
-- Real-time validation (API calls)
-- Batch synchronization
-## 5. High-Level Architecture
+- keep balances consistent between ReadyOn and HCM
+- respond quickly to user actions
+- handle external failures safely
+- support both real-time validation and batch synchronization
+## 5. Architecture
 
-The system is structured into three main layers:
+The system is structured in three layers:
 
-- Controller Layer → Handles HTTP requests
-- Service Layer → Business logic and orchestration
-- Infrastructure Layer → Database access and HCM integration
+- Controller → handles HTTP requests
+- Service → contains business logic
+- Infrastructure → database access and HCM integration
 
-Key components:
+Main components:
 
-- TimeOffService → core business logic
-- TimeOffRepository → persistence of requests
+- TimeOffService → core business rules
+- TimeOffRepository → request persistence
 - BalanceRepository → local balance cache
-- HcmClient → abstraction over HCM communication
-## 6. Key Design Decisions
-### 6.1 Local Balance Cache
+- HcmClient → wrapper around HCM communication
+## 6. Design Decisions
+### Local balance cache
 
-A local balance table (EmployeeBalance) is maintained.
+A local EmployeeBalance table is used to avoid calling HCM on every request.
 
-Why:
+This improves performance, but introduces the risk of stale data.
 
-- Reduces dependency on HCM for every request
-- Enables fast validation
+To mitigate this:
 
-Trade-off:
+- a batch sync endpoint keeps data aligned with HCM
+- HCM is always checked before approving a request
+### Validation strategy
 
-Risk of stale data
+Even if the local balance looks valid, the system still calls HCM before final approval.
 
-Mitigation:
+This is necessary because HCM is the source of truth and may have been updated externally.
 
-- Batch sync endpoint (/time-off/hcm/sync)
-- HCM validation still performed before approval
-### 6.2 Defensive Validation
+### Request lifecycle
 
-Even if local balance is valid, HCM is always called before final approval.
+A time-off request can be in one of the following states:
 
-Why:
-
-- HCM is the source of truth
-- Local cache may be outdated
-### 6.3 Request Lifecycle
-
-Each request goes through:
-
-- PENDING → created
-- APPROVED → successfully processed in HCM
+- PENDING → request created
+- APPROVED → successfully validated in HCM
 - REJECTED → insufficient balance
 - FAILED → HCM error or unexpected failure
-### 6.4 Batch Synchronization
+### Batch synchronization
 
-Endpoint: POST /time-off/hcm/sync
-
-Purpose:
-
-Pull all balances from HCM
-Update local cache
-
-Why:
-
-Handles external updates (e.g., bonus days, resets)
-## 7. API Design
-Time-Off
-POST /time-off/request → create request
-GET /time-off → list requests
-GET /time-off/:id → get request
-POST /time-off/:id/approve
-POST /time-off/:id/reject
 POST /time-off/hcm/sync
-HCM (Mock for testing)
-POST /hcm/set-balance
-POST /hcm/set-scenario
-GET /hcm/balances
-## 8. Error Handling Strategy
 
-The system explicitly handles:
+This endpoint pulls all balances from HCM and updates the local cache.
 
-Insufficient balance → 400 Bad Request
-HCM failure → 500 Internal Server Error
-Not found → 404 Not Found
+It is mainly used to fix drift between systems (for example, annual balance updates or external adjustments).
 
-Failures during HCM interaction result in:
+## 7. API
+### Time-Off
+- POST /time-off/request → create request
+- GET /time-off → list requests
+- GET /time-off/:id → get request details
+- POST /time-off/:id/approve → approve request
+- POST /time-off/:id/reject → reject request
+- POST /time-off/hcm/sync → sync balances with HCM
+### HCM mock (testing only)
+- GET /hcm/balances → view balances
+- POST /hcm/set-balance → simulate balance changes
+- POST /hcm/set-scenario → simulate failures or edge cases
+## 8. Error Handling
 
-Request marked as FAILED
-No silent data corruption
-## 9. Test Strategy
+The service handles the main failure cases explicitly:
 
-The system includes:
+- insufficient balance → 400
+- HCM failure → 500
+- resource not found → 404
 
-Unit Tests
-Validate business logic in isolation
-Mock HCM and repositories
-End-to-End Tests
-Validate full request lifecycle
-Simulate real scenarios:
-Success
-Insufficient balance
-HCM errors
-Timeouts
-Mocked HCM
-Configurable scenarios (SUCCESS, ERROR, TIMEOUT)
-Enables deterministic testing
-## 10. Alternatives Considered
-### 10.1 Fully Synchronous (Chosen)
-Simpler implementation
-Immediate feedback to users
-### 10.2 Event-Driven / Async (Not implemented)
-More resilient (e.g., Kafka, queues)
-Better for large scale
-Out of scope for this implementation
-## 11. Risks & Limitations
-Local cache may become stale between syncs
-No concurrency control (race conditions possible)
-No idempotency handling
-No authentication layer
-## 12. Future Improvements
-Introduce async processing (event-driven)
-Add idempotency keys for requests
-Implement distributed locking or optimistic concurrency
-Add retry mechanisms for HCM failures
-Introduce monitoring and alerting
+If something fails during HCM interaction, the request is marked as FAILED.
+No silent failures are allowed.
+
+## 9. Testing Strategy
+
+Tests focus on real scenarios, not just isolated functions.
+
+### Unit tests
+- business rules in isolation
+- HCM and repository mocked
+### End-to-end tests
+- full request lifecycle
+- approval and rejection flows
+- HCM failures and timeouts
+- batch sync correcting outdated data
+### Mock HCM
+
+A mock HCM is used with configurable scenarios like:
+
+- success
+- error
+- timeout
+
+This allows deterministic and repeatable tests.
+
+## 10. Trade-offs
+### Synchronous flow (chosen)
+
+The system uses a synchronous flow for simplicity and faster user feedback.
+
+### Async/event-driven (not implemented)
+
+A queue-based approach would improve scalability and resilience, but was left out to keep the scope focused.
+
+## 11. Risks and limitations
+- local cache can become outdated between syncs
+- no concurrency control yet (possible race conditions)
+- no idempotency handling for requests
+- no authentication layer
+
+## 12. Future improvements
+-  introduce async processing with events
+- add idempotency keys for requests
+- implement optimistic locking or distributed locks
+- retry mechanism for HCM failures
+- monitoring and observability

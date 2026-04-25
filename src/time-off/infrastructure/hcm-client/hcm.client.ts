@@ -9,11 +9,7 @@ export class HcmClient {
     return this.hcmService.getBalance(employeeId, locationId);
   }
 
-  async registerTimeOff(
-    employeeId: string,
-    locationId: string,
-    days: number,
-  ): Promise<void> {
+  async registerTimeOff(employeeId: string, locationId: string, days: number,): Promise<void> {
     return this.hcmService.registerTimeOff(employeeId, locationId, days);
   }
 

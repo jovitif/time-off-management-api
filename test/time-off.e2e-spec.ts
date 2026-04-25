@@ -23,7 +23,6 @@ describe('TimeOffController (e2e)', () => {
     await app.close();
   });
 
-  // 🟢 fluxo feliz
   it('/time-off/request (POST) - should approve request', async () => {
     hcmService.setScenario('SUCCESS');
     hcmService.setBalance('1', 'BR', 10);
@@ -40,7 +39,6 @@ describe('TimeOffController (e2e)', () => {
     expect(response.body.status).toBe('APPROVED');
   });
 
-  // ❌ saldo insuficiente
   it('/time-off/request (POST) - should reject request', async () => {
     hcmService.setScenario('SUCCESS');
     hcmService.setBalance('1', 'BR', 1);
@@ -57,7 +55,6 @@ describe('TimeOffController (e2e)', () => {
     expect(response.body.message).toContain('Insufficient');
   });
 
-  // 💥 erro do HCM
   it('/time-off/request (POST) - should fail on HCM error', async () => {
     hcmService.setScenario('ERROR');
 
@@ -71,7 +68,6 @@ describe('TimeOffController (e2e)', () => {
       .expect(500);
   });
 
-  // ⏱️ timeout
   it('/time-off/request (POST) - should fail on timeout', async () => {
     hcmService.setScenario('TIMEOUT');
 

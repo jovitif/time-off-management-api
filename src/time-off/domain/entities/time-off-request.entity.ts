@@ -1,11 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
 
-export enum TimeOffStatus {
-  PENDING = 'PENDING',
-  APPROVED = 'APPROVED',
-  REJECTED = 'REJECTED',
-  FAILED = 'FAILED',
-}
+export enum TimeOffStatus {PENDING = 'PENDING', APPROVED = 'APPROVED', REJECTED = 'REJECTED', FAILED = 'FAILED',}
 
 @Entity()
 export class TimeOffRequest {
